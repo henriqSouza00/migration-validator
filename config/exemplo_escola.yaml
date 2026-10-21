@@ -1,0 +1,57 @@
+# Exemplo: migração de um sistema escolar antigo para um sistema novo.
+# As bases são geradas por: python samples/gerar_bases.py
+#
+# Para MySQL, use a URL do SQLAlchemy com a senha vinda do ambiente:
+#   destino: mysql+pymysql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}/${DB_NAME}
+# Nunca escreva a senha neste arquivo.
+
+origem: sqlite:///samples/origem.db
+destino: sqlite:///samples/destino.db
+
+# Diferença aceita em valores (centavos de arredondamento)
+tolerancia_valor: 0.01
+
+comparacoes:
+  - nome: Alunos
+    origem_sql: |
+      SELECT COD_ALUNO AS id, NOME AS nome, CPF AS cpf, NASCIMENTO AS nascimento
+      FROM ALUNOS
+    destino_sql: |
+      SELECT id_origem AS id, nome, cpf, nascimento
+      FROM pessoa
+    chave: id
+    comparar: [nome, cpf, nascimento]
+
+  - nome: Parcelas
+    origem_sql: |
+      SELECT COD_PARCELA AS id, COD_ALUNO AS aluno, VENCIMENTO AS vencimento, VALOR AS valor
+      FROM PARCELAS
+    # O destino guarda o id novo da pessoa; o JOIN traz de volta o código da origem
+    destino_sql: |
+      SELECT p.id_origem AS id, pe.id_origem AS aluno, p.vencimento, p.valor
+      FROM parcela p
+      LEFT JOIN pessoa pe ON pe.id = p.id_pessoa
+    chave: id
+    comparar: [aluno, vencimento, valor]
+    somar: [valor]
+
+# Consultas no destino que precisam voltar VAZIAS
+regras_destino:
+  - nome: Parcela apontando para pessoa que não existe
+    sql: |
+      SELECT p.id, p.id_origem, p.id_pessoa
+      FROM parcela p
+      LEFT JOIN pessoa pe ON pe.id = p.id_pessoa
+      WHERE pe.id IS NULL
+
+  - nome: Mesmo CPF em pessoas diferentes
+    sql: |
+      SELECT cpf, COUNT(DISTINCT id_origem) AS pessoas, GROUP_CONCAT(id_origem) AS ids_origem
+      FROM pessoa
+      WHERE cpf IS NOT NULL
+      GROUP BY cpf
+      HAVING COUNT(DISTINCT id_origem) > 1
+
+  - nome: Parcela com valor zerado ou negativo
+    sql: |
+      SELECT id, id_origem, valor FROM parcela WHERE valor <= 0

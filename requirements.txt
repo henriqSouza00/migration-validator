@@ -1,0 +1,5 @@
+SQLAlchemy>=2.0
+PyYAML>=6.0
+pytest>=8.0
+# Opcional, para conectar em MySQL
+PyMySQL>=1.1
